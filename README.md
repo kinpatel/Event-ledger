@@ -180,21 +180,17 @@ curl -s http://localhost:8081/actuator/health | jq .
 
 ---
 
-## Resiliency: Circuit Breaker vs. Retry
+## Resiliency: Circuit Breaker
 
-The Event Gateway uses a **Resilience4j circuit breaker** (not a retry policy) to protect against Account Service failures.
+The Event Gateway uses a **Resilience4j circuit breaker** on all calls to the Account Service.
 
-**Why circuit breaker over retry?**
+When the Account Service fails repeatedly (≥60% of 5 calls), the circuit opens and all subsequent write requests fail fast with `503 Service Unavailable` — no hanging connections, no compounding load on a struggling service. After 30 seconds the circuit moves to half-open and sends a single probe request through. If it succeeds, the circuit closes and normal traffic resumes.
 
-A retry policy is appropriate when failures are transient (network hiccup, momentary overload) and the downstream service recovers quickly. For a financial ledger, retrying a failed transaction submission risks **double-applying** a transaction if the downstream service received the first request but failed to respond — a correctness problem that outweighs the availability benefit.
+Read endpoints (`GET /events/{id}`, `GET /events?account=`) are unaffected — they serve directly from the Gateway's local store regardless of circuit state.
 
-A circuit breaker instead:
-1. **Opens** after a threshold of failures (≥60% of 5 calls fail), stopping all calls immediately
-2. **Protects** the Account Service from compounding pressure during an outage
-3. **Self-heals** by transitioning to half-open after 30 seconds, allowing a probe request through
-4. **Fails fast** with `503 Service Unavailable` so callers can retry at the client level with full awareness of the failure
+If the Account Service is fully down, a retry policy with backoff wastes several seconds per request across every retry attempt before finally returning `503` — and every client waits that full duration independently. A circuit breaker solves this: after a few failures it stops attempting entirely and fast-fails in milliseconds, protecting both the caller and the downstream service from compounding load.
 
-Idempotency on the Gateway side (`eventId` deduplication) means that if a caller retries the `POST /events` request after receiving a `503`, the Gateway will safely re-attempt forwarding without risk of double-processing.
+Callers can safely retry `POST /events` after receiving a `503` — `eventId` deduplication ensures the same event is never double-applied.
 
 ---
 
