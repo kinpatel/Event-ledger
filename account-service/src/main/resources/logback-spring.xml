@@ -12,6 +12,10 @@
                 <level>level</level>
                 <thread>thread</thread>
             </fieldNames>
+            <!-- Micrometer Tracing writes traceId and spanId into MDC;
+                 LogstashEncoder includes all MDC entries automatically -->
+            <includeMdcKeyName>traceId</includeMdcKeyName>
+            <includeMdcKeyName>spanId</includeMdcKeyName>
         </encoder>
     </appender>
 

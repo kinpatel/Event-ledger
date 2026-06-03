@@ -7,6 +7,8 @@ import com.eventledger.gateway.service.AccountServiceClient;
 import com.eventledger.gateway.service.EventService;
 import com.eventledger.gateway.service.ProcessEventResult;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -20,6 +22,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -34,11 +37,20 @@ class EventServiceTest {
     @Mock
     private ObjectMapper objectMapper;
 
+    @Mock
+    private MeterRegistry meterRegistry;
+
     @InjectMocks
     private EventService eventService;
 
+    private void stubCounter() {
+        Counter counter = mock(Counter.class);
+        when(meterRegistry.counter(anyString(), any(String[].class))).thenReturn(counter);
+    }
+
     @Test
     void duplicateEventReturnsCachedEventWithoutCallingAccountService() {
+        stubCounter();
         Event existing = buildEvent("evt-001", EventStatus.APPLIED);
         when(eventRepository.findById("evt-001")).thenReturn(Optional.of(existing));
 
@@ -51,6 +63,7 @@ class EventServiceTest {
 
     @Test
     void newEventIsSavedAndForwardedToAccountService() {
+        stubCounter();
         when(eventRepository.findById("evt-new")).thenReturn(Optional.empty());
         when(eventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -63,6 +76,7 @@ class EventServiceTest {
 
     @Test
     void serviceUnavailableExceptionPropagatesFromAccountServiceClient() {
+        stubCounter();
         when(eventRepository.findById("evt-fail")).thenReturn(Optional.empty());
         when(eventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         doThrow(new ServiceUnavailableException("down"))
