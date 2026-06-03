@@ -152,12 +152,12 @@ All 5 unit test classes pass. `mvn test` green in both services.
 - While circuit is open, `GET /events/{id}` still returns the event → `200`
 - `CircuitBreakerTest` using WireMock passes
 
-- [ ] T047 [US4] Add Resilience4j circuit breaker config to `event-gateway/src/main/resources/application.yml`: slidingWindowSize=5, failureRateThreshold=60, waitDurationInOpenState=30s, permittedCallsInHalfOpen=2, registerHealthIndicator=true
-- [ ] T048 [US4] Create `event-gateway/.../config/ResilienceConfig.java` if any programmatic CB config is needed; otherwise handled by application.yml
-- [ ] T049 [US4] Annotate `AccountServiceClient.applyTransaction()` in `event-gateway/.../service/AccountServiceClient.java` with `@CircuitBreaker(name="accountService", fallbackMethod="fallback")`; implement `fallback()` method throwing `ServiceUnavailableException`
-- [ ] T050 [US4] Update Actuator health config in `event-gateway/src/main/resources/application.yml` to expose circuit breaker health indicator under `/actuator/health`
-- [ ] T051 [US4] Write `event-gateway/src/test/.../CircuitBreakerTest.java` using WireMock: stub Account Service to fail 3 times → assert 4th `POST /events` returns `503`; then assert `GET /events/{id}` still returns `200`; verify circuit breaker state in `/actuator/health`
-- [ ] T052 [P] [US4] Write `event-gateway/src/test/.../AccountServiceClientFallbackTest.java` (no Spring context, pure Mockito): instantiate `AccountServiceClient` directly; test (a) fallback method throws `ServiceUnavailableException` with the correct message, (b) `HttpServerErrorException` and `ResourceAccessException` both trigger the fallback path
+- [x] T047 [US4] Add Resilience4j circuit breaker config to `event-gateway/src/main/resources/application.yml`: slidingWindowSize=5, failureRateThreshold=60, waitDurationInOpenState=30s, permittedCallsInHalfOpen=2, registerHealthIndicator=true
+- [x] T048 [US4] Create `event-gateway/.../config/ResilienceConfig.java` if any programmatic CB config is needed; otherwise handled by application.yml
+- [x] T049 [US4] Annotate `AccountServiceClient.applyTransaction()` in `event-gateway/.../service/AccountServiceClient.java` with `@CircuitBreaker(name="accountService", fallbackMethod="fallback")`; implement `fallback()` method throwing `ServiceUnavailableException`
+- [x] T050 [US4] Update Actuator health config in `event-gateway/src/main/resources/application.yml` to expose circuit breaker health indicator under `/actuator/health`
+- [x] T051 [US4] Write `event-gateway/src/test/.../CircuitBreakerTest.java` using WireMock: stub Account Service to fail 3 times → assert 4th `POST /events` returns `503`; then assert `GET /events/{id}` still returns `200`; verify circuit breaker state in `/actuator/health`
+- [x] T052 [P] [US4] Write `event-gateway/src/test/.../AccountServiceClientFallbackTest.java` (no Spring context, pure Mockito): instantiate `AccountServiceClient` directly; test (a) fallback method throws `ServiceUnavailableException` with the correct message, (b) `HttpServerErrorException` and `ResourceAccessException` both trigger the fallback path
 
 **⚑ Commit checkpoint**: `feat: add circuit breaker with graceful degradation`
 Circuit opens after threshold failures. POST returns 503. GET still works. Both CB tests pass.
