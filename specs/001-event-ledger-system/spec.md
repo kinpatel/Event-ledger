@@ -8,6 +8,16 @@
 
 **Input**: Build an Event Ledger system composed of two microservices that process financial transaction events with idempotency, out-of-order handling, distributed tracing, observability, and resiliency.
 
+## Clarifications
+
+### Session 2026-06-02
+
+- Q: What scope of isolated unit tests (Mockito, no Spring context) should be added beyond the existing integration tests? → A: Full isolation — unit tests for service, controller, and client layers using mocks only.
+- Q: How should trace ID be propagated from the Gateway to the Account Service? → A: Manual `X-Trace-Id` header — read MDC `traceId` (populated by Micrometer Tracing) in a RestClient interceptor and set it as an outbound HTTP header.
+- Q: What log verbosity is required in the service layer? → A: Verbose — log entry and exit of every service method with relevant parameters (event ID, account ID, type, status) at INFO level; WARN for degraded paths; ERROR for failures.
+- Q: Which health endpoint path should both services expose? → A: `/actuator/health` (Spring Boot Actuator) — the spec reference to `GET /health` is corrected to `GET /actuator/health` throughout.
+- Q: What constitutes "at least one custom metric" per FR-012? → A: A custom Micrometer counter `events.processed` in `EventService`, tagged by `type` (CREDIT/DEBIT) and `status` (applied/duplicate/failed).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Submit Transaction Event (Priority: P1)
@@ -84,11 +94,11 @@ Operators need structured logs, health endpoints, and metrics to monitor both se
 
 **Why this priority**: Important for production readiness and debugging but does not affect functional correctness.
 
-**Independent Test**: Can be tested by verifying `GET /health` returns structured status on both services, log output is JSON-formatted with trace IDs, and trace IDs propagate from Gateway to Account Service in request logs.
+**Independent Test**: Can be tested by verifying `GET /actuator/health` returns structured status on both services, log output is JSON-formatted with trace IDs, and trace IDs propagate from Gateway to Account Service in request logs.
 
 **Acceptance Scenarios**:
 
-1. **Given** either service is running, **When** `GET /health` is called, **Then** it returns the service status, database connectivity status, and (for Gateway) circuit breaker state.
+1. **Given** either service is running, **When** `GET /actuator/health` is called, **Then** it returns the service status, database connectivity status, and (for Gateway) circuit breaker state.
 2. **Given** a client submits an event, **When** the Gateway calls the Account Service, **Then** both services log the same trace ID, allowing the full request path to be traced across both services.
 3. **Given** the system processes requests, **When** logs are examined, **Then** every log line includes: timestamp, log level, service name, and trace ID in structured JSON format.
 4. **Given** the system is running, **When** the metrics endpoint is queried, **Then** at minimum request counts and error rates are available per endpoint.
@@ -115,12 +125,13 @@ Operators need structured logs, health endpoints, and metrics to monitor both se
 - **FR-006**: The Event Gateway MUST return events for an account sorted ascending by `eventTimestamp` (business time), not by arrival time.
 - **FR-007**: The Event Gateway MUST implement at least one resiliency pattern (circuit breaker, bulkhead, or timeout with retry) on its calls to the Account Service.
 - **FR-008**: When the Account Service is unavailable and the resiliency pattern has engaged, `POST /events` MUST return `503 Service Unavailable`; `GET /events/{id}` and `GET /events?account=...` MUST continue to function normally.
-- **FR-009**: Both services MUST expose a health check endpoint returning service status and database connectivity; the Gateway health check MUST also report circuit breaker state.
-- **FR-010**: Both services MUST emit structured (JSON) logs that include a trace ID, timestamp, log level, and service name on every log line.
-- **FR-011**: A trace ID generated at the Gateway MUST be propagated to the Account Service on each call, creating a traceable path across both services.
-- **FR-012**: Both services MUST expose at least one custom metric (e.g., request count, error rate, or latency by endpoint).
+- **FR-009**: Both services MUST expose `GET /actuator/health` returning service status and database connectivity; the Gateway health check MUST also report circuit breaker state.
+- **FR-010**: Both services MUST emit structured (JSON) logs that include a trace ID, timestamp, log level, and service name on every log line. Every service method entry and exit MUST be logged at INFO level with relevant parameters (event ID, account ID, type, status); degraded paths at WARN; failures at ERROR.
+- **FR-011**: A trace ID generated at the Gateway MUST be propagated to the Account Service on each call via an `X-Trace-Id` HTTP header (read from Micrometer Tracing MDC in a RestClient interceptor), creating a traceable path across both services.
+- **FR-012**: `EventService` MUST increment a custom Micrometer counter named `events.processed` tagged by `type` (CREDIT/DEBIT) and `status` (applied/duplicate/failed) on every processed event. The counter MUST be accessible via `/actuator/metrics/events.processed`.
 - **FR-013**: The system MUST be startable via Docker Compose or documented manual steps.
 - **FR-014**: Automated tests MUST cover: idempotency, out-of-order events, balance correctness, input validation, resiliency behavior (circuit breaker), graceful degradation, trace propagation, and at least one full Gateway → Account Service integration flow.
+- **FR-015**: In addition to integration tests, isolated unit tests (no Spring context, mocked dependencies) MUST be provided for: (a) `EventService` — processEvent idempotency check and status transitions, (b) `AccountService` — applyTransaction duplicate detection and balance computation, (c) `AccountServiceClient` — error handling and `ServiceUnavailableException` propagation, (d) `EventController` — request routing and HTTP status mapping, (e) `AccountController` — request routing and HTTP status mapping.
 
 ### Key Entities
 
@@ -132,13 +143,13 @@ Operators need structured logs, health endpoints, and metrics to monitor both se
 
 ### Measurable Outcomes
 
-- **SC-001**: All eight automated test categories (idempotency, ordering, balance, validation, circuit breaker, graceful degradation, trace propagation, full integration) pass on every run.
+- **SC-001**: All automated test categories pass on every run: integration tests (idempotency, ordering, balance, validation, circuit breaker, graceful degradation, trace propagation, full integration) AND isolated unit tests for service, controller, and client layers.
 - **SC-002**: Submitting the same event ID two or more times results in exactly one event record and an unchanged account balance — zero tolerance for duplicate accounting.
 - **SC-003**: Events listed for an account are always sorted by `eventTimestamp` regardless of the order they were received.
 - **SC-004**: Account balance is always correct regardless of the order events arrived.
 - **SC-005**: When the Account Service is down, `GET /events/{id}` and `GET /events?account=...` remain available and return correct data 100% of the time.
 - **SC-006**: A single client request produces at least one log line in both services sharing the same trace ID, enabling full end-to-end trace reconstruction.
-- **SC-007**: Both services report health status (UP/DOWN) with database connectivity within the health check response.
+- **SC-007**: Both services report health status (UP/DOWN) with database connectivity at `GET /actuator/health`.
 - **SC-008**: The system starts successfully with a single command (Docker Compose or equivalent) and is ready to receive requests within a reasonable startup window.
 
 ## Assumptions

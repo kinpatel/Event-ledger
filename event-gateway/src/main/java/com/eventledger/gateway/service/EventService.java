@@ -35,19 +35,19 @@ public class EventService {
         this.meterRegistry = meterRegistry;
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = ServiceUnavailableException.class)
     public ProcessEventResult processEvent(EventRequest request) {
         log.info("processEvent entry: eventId={} accountId={} type={} amount={}",
                 request.getEventId(), request.getAccountId(), request.getType(), request.getAmount());
 
         Optional<Event> existing = eventRepository.findById(request.getEventId());
-        if (existing.isPresent()) {
+        if (existing.isPresent() && existing.get().getStatus() != EventStatus.FAILED) {
             log.info("processEvent duplicate detected: eventId={} returning existing event", request.getEventId());
             meterRegistry.counter("events.processed", "type", request.getType(), "status", "duplicate").increment();
             return new ProcessEventResult(existing.get(), true);
         }
 
-        Event event = new Event();
+        Event event = existing.orElseGet(Event::new);
         event.setEventId(request.getEventId());
         event.setAccountId(request.getAccountId());
         event.setType(EventType.valueOf(request.getType()));
@@ -55,7 +55,7 @@ public class EventService {
         event.setCurrency(request.getCurrency());
         event.setEventTimestamp(request.getEventTimestamp());
         event.setMetadata(serializeMetadata(request));
-        event.setReceivedAt(Instant.now());
+        if (event.getReceivedAt() == null) event.setReceivedAt(Instant.now());
         event.setStatus(EventStatus.PENDING);
         event = eventRepository.save(event);
         log.info("processEvent saved PENDING: eventId={}", event.getEventId());
@@ -72,6 +72,8 @@ public class EventService {
             accountServiceClient.applyTransaction(event.getAccountId(), txRequest);
         } catch (ServiceUnavailableException e) {
             log.error("processEvent AccountService unavailable: eventId={} error={}", event.getEventId(), e.getMessage());
+            event.setStatus(EventStatus.FAILED);
+            eventRepository.save(event);
             meterRegistry.counter("events.processed", "type", request.getType(), "status", "failed").increment();
             throw e;
         }

@@ -93,10 +93,12 @@ class CircuitBreakerTest {
 
     @Test
     void circuitBreakerStateReportedInHealthEndpoint() throws Exception {
-        // Health check always available regardless of CB state
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("UP"));
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.components.circuitBreakers").exists())
+                .andExpect(jsonPath("$.components.circuitBreakers.details.accountService").exists())
+                .andExpect(jsonPath("$.components.circuitBreakers.details.accountService.details.state").value("CLOSED"));
     }
 
     private String payload(String eventId) {

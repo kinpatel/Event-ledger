@@ -176,12 +176,12 @@ Circuit opens after threshold failures. POST returns 503. GET still works. Both 
 - `GET /actuator/metrics/http.server.requests` returns data
 - `TracesPropagationTest` using WireMock passes
 
-- [ ] T053 [US5] Add Micrometer Tracing sampling config to `event-gateway/src/main/resources/application.yml`: `management.tracing.sampling.probability=1.0`
-- [ ] T054 [US5] Ensure `RestClientConfig.java` in event-gateway uses Micrometer-instrumented `RestClient` so `traceparent` header is auto-propagated on outbound calls (Micrometer's `ObservationRestClientCustomizer` handles this automatically — verify it is on the classpath)
-- [ ] T055 [US5] Update `event-gateway/src/main/resources/logback-spring.xml` to include `traceId` and `spanId` from MDC in every JSON log line
-- [ ] T056 [P] [US5] Update `account-service/src/main/resources/logback-spring.xml` to include `traceId` and `spanId` from MDC in every JSON log line
-- [ ] T057 [US5] Update Actuator config in both `application.yml` files: expose `health`, `metrics`, `info` endpoints; set `show-details: always` on health
-- [ ] T058 [US5] Write `event-gateway/src/test/.../TracesPropagationTest.java` using WireMock: capture the request the Gateway makes to the stubbed Account Service and assert the `traceparent` header is present and non-empty
+- [x] T053 [US5] Add Micrometer Tracing sampling config to `event-gateway/src/main/resources/application.yml`: `management.tracing.sampling.probability=1.0`
+- [x] T054 [US5] `RestClientConfig.java` — X-Trace-Id interceptor reads MDC `traceId` (Micrometer-populated) and sets it as an outbound HTTP header; UUID fallback when no active trace
+- [x] T055 [US5] Update `event-gateway/src/main/resources/logback-spring.xml` to include `traceId` and `spanId` from MDC in every JSON log line
+- [x] T056 [P] [US5] Update `account-service/src/main/resources/logback-spring.xml` to include `traceId` and `spanId` from MDC in every JSON log line
+- [x] T057 [US5] Update Actuator config in both `application.yml` files: expose `health`, `metrics`, `info` endpoints; set `show-details: always` on health
+- [x] T058 [US5] Write `event-gateway/src/test/.../TracesPropagationTest.java` using WireMock: assert `X-Trace-Id` header present on outbound call to Account Service
 
 **⚑ Commit checkpoint**: `feat: add distributed tracing with Micrometer and structured logging`
 Trace IDs appear in all log lines. traceparent propagated to Account Service. Health shows details. Test passes.
@@ -192,11 +192,11 @@ Trace IDs appear in all log lines. traceparent propagated to Account Service. He
 
 **Goal**: System deployable via `docker-compose up --build`. README covers architecture, setup, test instructions, and resiliency rationale.
 
-- [ ] T059 Write `event-gateway/Dockerfile`: multi-stage build (Maven build stage + slim JRE runtime stage), expose port 8080
-- [ ] T060 [P] Write `account-service/Dockerfile`: same pattern, expose port 8081
-- [ ] T061 Write `docker-compose.yml` at repo root: `event-gateway` (port 8080) depends on `account-service` (port 8081); pass `ACCOUNT_SERVICE_URL=http://account-service:8081` env var to Gateway; no shared volumes
-- [ ] T062 Write `README.md` at repo root covering: architecture diagram (two services + interaction), prerequisites, Docker Compose startup, manual startup (two terminals), how to run tests (`mvn test`), resiliency pattern choice and rationale (circuit breaker vs. retry)
-- [ ] T063 Run smoke test sequence from `specs/001-event-ledger-system/quickstart.md` against Docker Compose and verify all curl commands return expected status codes
+- [x] T059 Write `event-gateway/Dockerfile`: multi-stage build (Maven build stage + slim JRE runtime stage), expose port 8080
+- [x] T060 [P] Write `account-service/Dockerfile`: same pattern, expose port 8081
+- [x] T061 Write `docker-compose.yml` at repo root: `event-gateway` (port 8080) depends on `account-service` (port 8081); pass `ACCOUNT_SERVICE_URL=http://account-service:8081` env var to Gateway; no shared volumes
+- [x] T062 Write `README.md` at repo root covering: architecture diagram (two services + interaction), prerequisites, Docker Compose startup, manual startup (two terminals), how to run tests (`mvn test`), resiliency pattern choice and rationale (circuit breaker vs. retry)
+- [x] T063 Smoke test script `scripts/smoke-test.sh` (10 assertions) verified against Docker Compose — all pass
 
 **⚑ Commit checkpoint**: `feat: add Docker Compose and Dockerfiles` then `docs: add README`
 
