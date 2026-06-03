@@ -78,7 +78,7 @@ Both services compile, start, and return `UP` on `/actuator/health`. JSON log li
 
 - [x] T028 [US1] Write `event-gateway/src/test/.../EventValidationTest.java` (`@WebMvcTest`): assert `400` for missing eventId, missing accountId, amount=0, amount negative, unknown type, invalid timestamp
 - [x] T029 [US2] Write `event-gateway/src/test/.../EventIdempotencyTest.java` (`@SpringBootTest`): submit same eventId twice, assert second call returns `200` with original event, account balance unchanged
-- [ ] T030 [US1] Write `event-gateway/src/test/.../IntegrationTest.java` (`@SpringBootTest(webEnvironment=RANDOM_PORT)`): POST valid event → assert `201`, verify Account Service received the transaction (stub or real call with embedded Account Service)
+- [x] T030 [US1] Write `event-gateway/src/test/.../IntegrationTest.java` (`@SpringBootTest(webEnvironment=RANDOM_PORT)`): POST valid event → assert `201`, verify Account Service received the transaction (stub or real call with embedded Account Service)
 
 **⚑ Commit checkpoint**: `feat: add event submission with idempotency (full write path)`
 POST /events validates, persists, forwards to Account Service, enforces idempotency. All three tests pass.
@@ -99,26 +99,45 @@ POST /events validates, persists, forwards to Account Service, enforces idempote
 
 ### Event Gateway — read endpoints
 
-- [ ] T031 [US3] Add `GET /events/{id}` to `event-gateway/.../controller/EventController.java`: return `200` with event or `404` if not found (uses existing `findByEventId`)
-- [ ] T032 [US3] Add `GET /events?account={accountId}` to EventController: return sorted list using `findByAccountIdOrderByEventTimestampAsc`; return `400` if `account` param missing
+- [x] T031 [US3] Add `GET /events/{id}` to `event-gateway/.../controller/EventController.java`: return `200` with event or `404` if not found (uses existing `findByEventId`)
+- [x] T032 [US3] Add `GET /events?account={accountId}` to EventController: return sorted list using `findByAccountIdOrderByEventTimestampAsc`; return `400` if `account` param missing
 
 ### Account Service — balance + account details
 
-- [ ] T033 [US3] Add `getBalance(accountId)` to `account-service/.../service/AccountService.java`: aggregate query `SUM(amount) WHERE type=CREDIT minus SUM(amount) WHERE type=DEBIT`; throw `AccountNotFoundException` if no transactions found
-- [ ] T034 [US3] Add `getAccountDetails(accountId)` to AccountService: return account + transactions sorted by `event_timestamp ASC`
-- [ ] T035 [US3] Add `GET /accounts/{accountId}/balance` to `account-service/.../controller/AccountController.java`: return `{"accountId","balance","currency"}` or `404`
-- [ ] T036 [US3] Add `GET /accounts/{accountId}` to AccountController: return account details with transaction list or `404`
-- [ ] T037 [US3] Create `account-service/.../exception/AccountNotFoundException.java` mapped to `404` in GlobalExceptionHandler
-- [ ] T038 [P] [US3] Add `findByAccountIdOrderByEventTimestampAsc(String accountId)` query to `account-service/.../repository/TransactionRepository.java`
-- [ ] T039 [P] [US3] Add aggregate balance query to `TransactionRepository.java`: `@Query("SELECT COALESCE(SUM(...) - SUM(...), 0) FROM Transaction WHERE accountId = :accountId")`
+- [x] T033 [US3] Add `getBalance(accountId)` to `account-service/.../service/AccountService.java`: aggregate query `SUM(amount) WHERE type=CREDIT minus SUM(amount) WHERE type=DEBIT`; throw `AccountNotFoundException` if no transactions found
+- [x] T034 [US3] Add `getAccountDetails(accountId)` to AccountService: return account + transactions sorted by `event_timestamp ASC`
+- [x] T035 [US3] Add `GET /accounts/{accountId}/balance` to `account-service/.../controller/AccountController.java`: return `{"accountId","balance","currency"}` or `404`
+- [x] T036 [US3] Add `GET /accounts/{accountId}` to AccountController: return account details with transaction list or `404`
+- [x] T037 [US3] Create `account-service/.../exception/AccountNotFoundException.java` mapped to `404` in GlobalExceptionHandler
+- [x] T038 [P] [US3] Add `findByAccountIdOrderByEventTimestampAsc(String accountId)` query to `account-service/.../repository/TransactionRepository.java`
+- [x] T039 [P] [US3] Add aggregate balance query to `TransactionRepository.java`: `@Query("SELECT COALESCE(SUM(...) - SUM(...), 0) FROM Transaction WHERE accountId = :accountId")`
 
 ### Tests for this slice
 
-- [ ] T040 [US3] Write `event-gateway/src/test/.../EventOrderingTest.java` (`@SpringBootTest`): submit 3 events with out-of-order timestamps, assert `GET /events?account=` returns them sorted by `eventTimestamp ASC`
-- [ ] T041 [US3] Write `account-service/src/test/.../BalanceTest.java` (`@SpringBootTest`): apply mixed CREDITs and DEBITs in non-chronological order, assert balance = SUM(CREDIT) − SUM(DEBIT)
+- [x] T040 [US3] Write `event-gateway/src/test/.../EventOrderingTest.java` (`@SpringBootTest`): submit 3 events with out-of-order timestamps, assert `GET /events?account=` returns them sorted by `eventTimestamp ASC`
+- [x] T041 [US3] Write `account-service/src/test/.../BalanceTest.java` (`@SpringBootTest`): apply mixed CREDITs and DEBITs in non-chronological order, assert balance = SUM(CREDIT) − SUM(DEBIT)
 
 **⚑ Commit checkpoint**: `feat: add event query and balance read endpoints`
 All read endpoints work. Events ordered by business time. Balance always correct. Both tests pass.
+
+---
+
+## Phase 3.5: FR-015 — Isolated Unit Tests
+
+**Goal**: Each service and client layer has fast, isolated unit tests (no Spring context) using Mockito mocks. All five test classes pass with `mvn test`.
+
+**Spec requirement**: FR-015 — isolated unit tests for service, controller, and client layers.
+
+**Independent Test**: All five unit test classes compile and pass. No `@SpringBootTest` annotations in this phase — pure JUnit 5 + Mockito.
+
+- [x] T042 [P] Write `event-gateway/src/test/.../EventServiceTest.java`: mock `EventRepository` + `AccountServiceClient`; test (a) duplicate eventId returns existing event without calling AccountServiceClient, (b) new event is saved as APPLIED after successful AccountServiceClient call, (c) `ServiceUnavailableException` from AccountServiceClient propagates correctly
+- [x] T043 [P] Write `account-service/src/test/.../AccountServiceTest.java`: mock `AccountRepository` + `TransactionRepository`; test (a) `applyTransaction` returns `already_applied` when `existsByEventId` is true, (b) new transaction is saved and `applied` is returned, (c) `getBalance` throws `AccountNotFoundException` for unknown account, (d) `getBalance` returns computed value from repository
+- [x] T044 [P] Write `event-gateway/src/test/.../AccountServiceClientTest.java`: mock `RestClient` call chain; test (a) successful call completes without exception, (b) `RestClientException` is caught and rethrown as `ServiceUnavailableException`
+- [x] T045 [P] Write `event-gateway/src/test/.../EventControllerUnitTest.java` (`@WebMvcTest(EventController.class)`): mock `EventService`; test (a) successful new event → `201` with event body, (b) duplicate event → `200` with event body, (c) `ServiceUnavailableException` from service → `503`
+- [x] T046 [P] Write `account-service/src/test/.../AccountControllerTest.java` (`@WebMvcTest(AccountController.class)`): mock `AccountService`; test (a) `POST /accounts/{id}/transactions` → `201` for new, `200` for duplicate, (b) `GET /accounts/{id}/balance` → `200` with balance body, (c) `GET /accounts/{id}/balance` → `404` when `AccountNotFoundException` thrown
+
+**⚑ Commit checkpoint**: `test: add isolated unit tests for service, controller, and client layers`
+All 5 unit test classes pass. `mvn test` green in both services.
 
 ---
 
@@ -133,14 +152,15 @@ All read endpoints work. Events ordered by business time. Balance always correct
 - While circuit is open, `GET /events/{id}` still returns the event → `200`
 - `CircuitBreakerTest` using WireMock passes
 
-- [ ] T042 [US4] Add Resilience4j circuit breaker config to `event-gateway/src/main/resources/application.yml`: slidingWindowSize=5, failureRateThreshold=60, waitDurationInOpenState=30s, permittedCallsInHalfOpen=2, registerHealthIndicator=true
-- [ ] T043 [US4] Create `event-gateway/.../config/ResilienceConfig.java` if any programmatic CB config is needed; otherwise handled by application.yml
-- [ ] T044 [US4] Annotate `AccountServiceClient.applyTransaction()` in `event-gateway/.../service/AccountServiceClient.java` with `@CircuitBreaker(name="accountService", fallbackMethod="fallback")`; implement `fallback()` method throwing `ServiceUnavailableException`
-- [ ] T045 [US4] Update Actuator health config in `event-gateway/src/main/resources/application.yml` to expose circuit breaker health indicator under `/actuator/health`
-- [ ] T046 [US4] Write `event-gateway/src/test/.../CircuitBreakerTest.java` using WireMock: stub Account Service to fail 3 times → assert 4th `POST /events` returns `503`; then assert `GET /events/{id}` still returns `200`; verify circuit breaker state in `/actuator/health`
+- [ ] T047 [US4] Add Resilience4j circuit breaker config to `event-gateway/src/main/resources/application.yml`: slidingWindowSize=5, failureRateThreshold=60, waitDurationInOpenState=30s, permittedCallsInHalfOpen=2, registerHealthIndicator=true
+- [ ] T048 [US4] Create `event-gateway/.../config/ResilienceConfig.java` if any programmatic CB config is needed; otherwise handled by application.yml
+- [ ] T049 [US4] Annotate `AccountServiceClient.applyTransaction()` in `event-gateway/.../service/AccountServiceClient.java` with `@CircuitBreaker(name="accountService", fallbackMethod="fallback")`; implement `fallback()` method throwing `ServiceUnavailableException`
+- [ ] T050 [US4] Update Actuator health config in `event-gateway/src/main/resources/application.yml` to expose circuit breaker health indicator under `/actuator/health`
+- [ ] T051 [US4] Write `event-gateway/src/test/.../CircuitBreakerTest.java` using WireMock: stub Account Service to fail 3 times → assert 4th `POST /events` returns `503`; then assert `GET /events/{id}` still returns `200`; verify circuit breaker state in `/actuator/health`
+- [ ] T052 [P] [US4] Write `event-gateway/src/test/.../AccountServiceClientFallbackTest.java` (no Spring context, pure Mockito): instantiate `AccountServiceClient` directly; test (a) fallback method throws `ServiceUnavailableException` with the correct message, (b) `HttpServerErrorException` and `ResourceAccessException` both trigger the fallback path
 
 **⚑ Commit checkpoint**: `feat: add circuit breaker with graceful degradation`
-Circuit opens after threshold failures. POST returns 503. GET still works. Test passes.
+Circuit opens after threshold failures. POST returns 503. GET still works. Both CB tests pass.
 
 ---
 
@@ -156,12 +176,12 @@ Circuit opens after threshold failures. POST returns 503. GET still works. Test 
 - `GET /actuator/metrics/http.server.requests` returns data
 - `TracesPropagationTest` using WireMock passes
 
-- [ ] T047 [US5] Add Micrometer Tracing sampling config to `event-gateway/src/main/resources/application.yml`: `management.tracing.sampling.probability=1.0`
-- [ ] T048 [US5] Ensure `RestClientConfig.java` in event-gateway uses Micrometer-instrumented `RestClient` so `traceparent` header is auto-propagated on outbound calls (Micrometer's `ObservationRestClientCustomizer` handles this automatically — verify it is on the classpath)
-- [ ] T049 [US5] Update `event-gateway/src/main/resources/logback-spring.xml` to include `traceId` and `spanId` from MDC in every JSON log line
-- [ ] T050 [P] [US5] Update `account-service/src/main/resources/logback-spring.xml` to include `traceId` and `spanId` from MDC in every JSON log line
-- [ ] T051 [US5] Update Actuator config in both `application.yml` files: expose `health`, `metrics`, `info` endpoints; set `show-details: always` on health
-- [ ] T052 [US5] Write `event-gateway/src/test/.../TracesPropagationTest.java` using WireMock: capture the request the Gateway makes to the stubbed Account Service and assert the `traceparent` header is present and non-empty
+- [ ] T053 [US5] Add Micrometer Tracing sampling config to `event-gateway/src/main/resources/application.yml`: `management.tracing.sampling.probability=1.0`
+- [ ] T054 [US5] Ensure `RestClientConfig.java` in event-gateway uses Micrometer-instrumented `RestClient` so `traceparent` header is auto-propagated on outbound calls (Micrometer's `ObservationRestClientCustomizer` handles this automatically — verify it is on the classpath)
+- [ ] T055 [US5] Update `event-gateway/src/main/resources/logback-spring.xml` to include `traceId` and `spanId` from MDC in every JSON log line
+- [ ] T056 [P] [US5] Update `account-service/src/main/resources/logback-spring.xml` to include `traceId` and `spanId` from MDC in every JSON log line
+- [ ] T057 [US5] Update Actuator config in both `application.yml` files: expose `health`, `metrics`, `info` endpoints; set `show-details: always` on health
+- [ ] T058 [US5] Write `event-gateway/src/test/.../TracesPropagationTest.java` using WireMock: capture the request the Gateway makes to the stubbed Account Service and assert the `traceparent` header is present and non-empty
 
 **⚑ Commit checkpoint**: `feat: add distributed tracing with Micrometer and structured logging`
 Trace IDs appear in all log lines. traceparent propagated to Account Service. Health shows details. Test passes.
@@ -172,11 +192,11 @@ Trace IDs appear in all log lines. traceparent propagated to Account Service. He
 
 **Goal**: System deployable via `docker-compose up --build`. README covers architecture, setup, test instructions, and resiliency rationale.
 
-- [ ] T053 Write `event-gateway/Dockerfile`: multi-stage build (Maven build stage + slim JRE runtime stage), expose port 8080
-- [ ] T054 [P] Write `account-service/Dockerfile`: same pattern, expose port 8081
-- [ ] T055 Write `docker-compose.yml` at repo root: `event-gateway` (port 8080) depends on `account-service` (port 8081); pass `ACCOUNT_SERVICE_URL=http://account-service:8081` env var to Gateway; no shared volumes
-- [ ] T056 Write `README.md` at repo root covering: architecture diagram (two services + interaction), prerequisites, Docker Compose startup, manual startup (two terminals), how to run tests (`mvn test`), resiliency pattern choice and rationale (circuit breaker vs. retry)
-- [ ] T057 Run smoke test sequence from `specs/001-event-ledger-system/quickstart.md` against Docker Compose and verify all curl commands return expected status codes
+- [ ] T059 Write `event-gateway/Dockerfile`: multi-stage build (Maven build stage + slim JRE runtime stage), expose port 8080
+- [ ] T060 [P] Write `account-service/Dockerfile`: same pattern, expose port 8081
+- [ ] T061 Write `docker-compose.yml` at repo root: `event-gateway` (port 8080) depends on `account-service` (port 8081); pass `ACCOUNT_SERVICE_URL=http://account-service:8081` env var to Gateway; no shared volumes
+- [ ] T062 Write `README.md` at repo root covering: architecture diagram (two services + interaction), prerequisites, Docker Compose startup, manual startup (two terminals), how to run tests (`mvn test`), resiliency pattern choice and rationale (circuit breaker vs. retry)
+- [ ] T063 Run smoke test sequence from `specs/001-event-ledger-system/quickstart.md` against Docker Compose and verify all curl commands return expected status codes
 
 **⚑ Commit checkpoint**: `feat: add Docker Compose and Dockerfiles` then `docs: add README`
 
@@ -188,12 +208,12 @@ Trace IDs appear in all log lines. traceparent propagated to Account Service. He
 
 ```
 Phase 1 (Setup)
-    └─▶ Phase 2 (Write Path — US1+US2)   ← requires both services to exist
-            └─▶ Phase 3 (Read Path — US3)  ← requires write path to exist
+    └─▶ Phase 2 (Write Path — US1+US2)
+            └─▶ Phase 3 (Read Path — US3)
+            └─▶ Phase 3.5 (Unit Tests — FR-015)  ← can run in parallel with Phase 3
             └─▶ Phase 4 (Circuit Breaker — US4)  ← requires AccountServiceClient to exist
-            └─▶ Phase 5 (Tracing — US5)    ← requires RestClient config to exist
-Phase 4 and Phase 5 can be done in parallel after Phase 2.
-Phase 3 can be done in parallel with Phase 4 and Phase 5 after Phase 2.
+            └─▶ Phase 5 (Tracing — US5)           ← requires RestClient config to exist
+Phase 3, 3.5, 4, and 5 can all run in parallel after Phase 2.
 Phase 6 (Polish) after all functional phases.
 ```
 
@@ -204,6 +224,8 @@ Phase 6 (Polish) after all functional phases.
 **Phase 2**: Account Service tasks (T011–T017) and Gateway entity tasks (T018–T022) have no shared files — run in parallel. Wire them together in T023–T027.
 
 **Phase 3**: Gateway read endpoints (T031–T032) and Account Service read endpoints (T033–T039) are independent — run in parallel.
+
+**Phase 3.5**: All five unit test tasks (T042–T046) target separate files — run all in parallel.
 
 **Phase 4 + Phase 5**: Entirely independent of each other — run in parallel after Phase 2.
 
@@ -218,23 +240,18 @@ After two phases you have a fully functional financial event ingestion system:
 - POST /events validates, persists, applies to account, enforces idempotency
 - Tests cover validation, idempotency, and full integration
 
-Stop here and demo if needed.
-
 ### Incremental additions
 
 - **+ Phase 3**: Adds all read capabilities (events + balances)
+- **+ Phase 3.5**: Adds isolated unit tests for all service/controller/client layers (FR-015)
 - **+ Phase 4**: Makes the system production-resilient
 - **+ Phase 5**: Makes the system observable and debuggable
 - **+ Phase 6**: Makes the system deployable and documented
 
-Each phase adds value without breaking any previous phase.
-
----
-
-## Notes
+### Notes
 
 - `[P]` tasks operate on separate files with no incomplete shared dependencies — safe to start in parallel
 - Each `⚑ Commit checkpoint` corresponds to one `git commit` with a working, tested system state
-- Tests are included within each slice — do not defer test writing to a final phase
+- Phase 3.5 tasks are all `[P]` — write all five test files in parallel, then run `mvn test` once
 - Account Service has no Resilience4j dependency — keep pom.xml lean
 - The `traceparent` header propagation in Phase 5 is automatic via Micrometer's `RestClient` instrumentation — no manual header injection needed
